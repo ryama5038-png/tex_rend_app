@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>山口大学理学部サイト向け TeX（MathJax v3）リアルタイムプレビュー</title>
+
+  <!-- 本番環境同一フォント: Google Fonts Noto Sans JP (300, 400, 500, 700) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@300;400;500;700&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="./style.css">
+
+  <!-- 本番環境同一数式エンジン: MathJax v3（window.MathJaxによるカスタム設定は行わない） -->
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="app-header-inner">
+      <div class="app-brand">
+        <h1 class="app-title">山口大学理学部コラム用 TeX プレビュー</h1>
+        <p class="app-subtitle">MathJax v3 デフォルト環境再現（<code>\(...\)</code> 有効 / <code>$...$</code> 無効）</p>
+      </div>
+      <div class="header-status">
+        <span id="mathjax-status" class="status-pill status-loading" aria-live="polite">MathJax 読込中...</span>
+        <span id="autosave-status" class="autosave-text" aria-live="polite">自動保存待機</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="app-main">
+    <!-- 上部: 入力エリア -->
+    <section class="panel editor-panel" aria-labelledby="editor-heading">
+      <div class="panel-toolbar">
+        <div class="toolbar-left">
+          <h2 id="editor-heading" class="panel-title">1. 本文・TeX 入力</h2>
+          <div class="snippet-group" role="group" aria-label="TeX定型文の挿入">
+            <button type="button" class="btn btn-snippet" data-snippet="inline" title="インライン数式を挿入"><code>\(...\)</code></button>
+            <button type="button" class="btn btn-snippet" data-snippet="display" title="ディスプレイ数式を挿入"><code>\[...\]</code></button>
+            <button type="button" class="btn btn-snippet" data-snippet="align" title="align環境を挿入"><code>align</code></button>
+            <button type="button" class="btn btn-snippet" data-snippet="frac" title="分数を挿入"><code>\frac</code></button>
+            <button type="button" class="btn btn-snippet" data-snippet="sum" title="総和を挿入"><code>\sum</code></button>
+            <button type="button" class="btn btn-snippet" data-snippet="int" title="積分を挿入"><code>\int</code></button>
+          </div>
+        </div>
+        <div class="toolbar-right">
+          <label class="mode-select-label" for="input-mode">
+            入力モード:
+            <select id="input-mode" class="select-control">
+              <option value="text">本文＋TeX（改行・段落自動反映）</option>
+              <option value="html">WordPress HTML＋TeX</option>
+            </select>
+          </label>
+          <button type="button" id="btn-sample" class="btn btn-secondary">サンプル読込</button>
+          <button type="button" id="btn-copy" class="btn btn-secondary">コピー</button>
+          <button type="button" id="btn-clear" class="btn btn-danger-outline">クリア</button>
+        </div>
+      </div>
+
+      <div class="editor-wrapper">
+        <textarea
+          id="tex-input"
+          class="tex-textarea"
+          spellcheck="false"
+          placeholder="ここにコラムの本文やTeXコードを入力してください。&#10;&#10;例：&#10;有効なインライン数式は \( E = mc^2 \) です（$E=mc^2$ は本番では変換されません）。&#10;ディスプレイ数式は \[ \int_{0}^{\infty} e^{-x^2}\,dx = \frac{\sqrt{\pi}}{2} \] のように記述します。"
+        ></textarea>
+      </div>
+
+      <div class="editor-footer">
+        <div class="editor-stats">
+          <span id="char-count">0 文字</span>
+          <span class="sep">|</span>
+          <span id="line-count">1 行</span>
+        </div>
+        <details class="syntax-guide">
+          <summary>本番仕様メモ（使える記法・注意点）</summary>
+          <div class="syntax-guide-body">
+            <ul>
+              <li><strong>有効なインライン数式:</strong> <code>\(...\)</code>（例: <code>\(a^2 + b^2 = c^2\)</code>）</li>
+              <li><strong>無効なインライン数式:</strong> <code>$...$</code>（本番サイトと同じく変換されずそのまま表示されます）</li>
+              <li><strong>有効なディスプレイ数式:</strong> <code>\[...\]</code>、<code>$$...$$</code>、<code>\begin{align}...\end{align}</code>、<code>\begin{equation}...\end{equation}</code>、<code>\begin{eqnarray}...\end{eqnarray}</code></li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <!-- 検証アラートバー -->
+    <section id="diagnostics-bar" class="diagnostics-bar" aria-live="polite">
+      <div id="diag-dollar" class="diag-alert diag-warning hidden">
+        <div class="diag-content">
+          <strong>注意:</strong> 無効な <code>$...$</code> 記法が <span id="dollar-count">0</span> 箇所見つかりました（本番環境では数式に変換されません）。
+        </div>
+        <button type="button" id="btn-convert-dollar" class="btn btn-warning-action"><code>$...$</code> を <code>\(...\)</code> に一括変換</button>
+      </div>
+      <div id="diag-error" class="diag-alert diag-error hidden">
+        <div class="diag-content">
+          <strong>構文エラー:</strong> MathJaxの変換エラーが <span id="error-count">0</span> 件あります：<span id="error-summary"></span>
+        </div>
+      </div>
+      <div id="diag-overflow" class="diag-alert diag-info hidden">
+        <div class="diag-content">
+          <strong>横幅超過:</strong> 現在のプレビュー幅（<span id="overflow-width-label"></span>）からはみ出す数式が <span id="overflow-count">0</span> 件あります。赤枠の箇所を確認してください。
+        </div>
+      </div>
+    </section>
+
+    <!-- 下部: リアルタイムプレビューエリア -->
+    <section class="panel preview-panel" aria-labelledby="preview-heading">
+      <div class="panel-toolbar">
+        <div class="toolbar-left">
+          <h2 id="preview-heading" class="panel-title">2. 本番再現プレビュー</h2>
+          <span id="render-time" class="render-meta"></span>
+        </div>
+        <div class="toolbar-right">
+          <div class="width-switcher" role="group" aria-label="プレビュー幅の切り替え">
+            <button type="button" class="btn btn-width is-active" data-width="760px" data-label="PC記事幅 (760px)">PC (760px)</button>
+            <button type="button" class="btn btn-width" data-width="600px" data-label="タブレット (600px)">Tablet (600px)</button>
+            <button type="button" class="btn btn-width" data-width="375px" data-label="スマホ幅 (375px)">スマホ (375px)</button>
+            <button type="button" class="btn btn-width" data-width="100%" data-label="全幅 (100%)">全幅</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="preview-stage">
+        <div id="preview-frame" class="preview-frame" style="max-width: 760px;">
+          <div class="preview-frame-badge">
+            表示幅: <span id="current-width-label">PC記事幅 (760px)</span>
+          </div>
+          <article id="preview-output" class="wp-article-preview">
+            <p class="preview-placeholder">上の入力欄に文章やTeXコードを入力すると、ここにリアルタイムでレンダリング結果が表示されます。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="app-footer">
+    <p>山口大学理学部コラム執筆補助ツール — MathJax v3 (<code>tex-mml-chtml.js</code> デフォルト設定) &amp; Noto Sans JP 再現環境</p>
+  </footer>
+
+  <script src="./app.js"></script>
+</body>
+</html>
